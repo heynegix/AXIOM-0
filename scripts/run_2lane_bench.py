@@ -6,11 +6,11 @@ Evaluates BOTH lanes under IDENTICAL official Thinking sampling (T=0.6, top_p=0.
   - Lane B:    AXIOM-0-27B Three-Tier Offline System (LoRA + 137.4B .axm SSD-mmap + Babelea .bpack <1ms, 0.0MB VRAM!)
 
 Reuses the ALREADY-CACHED Step 1 (`cpu_babelea_image`) and Step 0/2/3 (`gpu_image`) Modal images -> ZERO rebuild wait!
-Runs with a strict hard BudgetGuard (default max $4.50) and saves full per-item JSON to `/vol` + HF Public + local disk!
+Runs with an optional compute guard and saves full per-item JSON to `/vol` + HF + local disk.
 
-Usage (after Step 3 / Step 4 completes):
-  modal run work/prod_v130/axiom0_bench_v130.py --mode quick   # ~$2.00 (~15 min): MMLU-Pro n=56 + GPQA n=64 + MATH-500 n=64 + 0-BP n=11
-  modal run work/prod_v130/axiom0_bench_v130.py --mode full    # ~$3.80 (~28 min): MMLU-Pro n=70 + FULL GPQA n=198 + MATH-500 n=96 + 0-BP n=11
+Usage:
+  modal run scripts/run_2lane_bench.py --mode quick   # MMLU-Pro n=56 + GPQA n=64 + MATH-500 n=64 + 0-BP n=11
+  modal run scripts/run_2lane_bench.py --mode full    # MMLU-Pro n=70 + FULL GPQA n=198 + MATH-500 n=96 + 0-BP n=11
 """
 from __future__ import annotations
 

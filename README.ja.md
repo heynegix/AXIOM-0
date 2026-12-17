@@ -17,10 +17,10 @@
 
 ---
 
-## 実測ハイライト（NVIDIA B200 / Modal 総額 `< $30`）
+## 実測ハイライト（NVIDIA B200）
 
 - **Step 0（互換性ゲート）**：BF16 ロード `50.96 GB` → Language-Only FastLoRA (`217.58M`) 実 Backward ピーク **`51.81 GB`（増分 `+0.85 GB`）**
-- **Step 1（CPU 前処理＋Babelea）**：`4.00B` トークン（英語教育・コード・数学・日本語 Wikipedia）＋ 40 万文書 `.bpack`（`1.83 GiB`）を GPU 0 円で生成
+- **Step 1（CPU 前処理＋Babelea）**：`4.00B` トークン（英語教育・コード・数学・日本語 Wikipedia）＋ 40 万文書 `.bpack`（`1.83 GiB`）を CPU のみで生成
 - **Step 2（0-BP 137.44B 論理ビット構築）**：HH 索引 **`1.0 秒`（`40 億 tok/s`）** ＋ 4-Tier SDM GPU 計算 **`23.4 秒`**（全体 **`88.3 秒`**）
 - **Step 3（GRPO-RLVR）**：`batch=32`（8 問 × 4 軌跡）で `49 opt steps`（400 問 / 1,600 軌跡、`kl ~ 0.001–0.002`、ピーク `60.93 GB`）
 

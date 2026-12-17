@@ -43,7 +43,7 @@ Response (Offline, low-hallucination, token-efficient, $0 GPU knowledge expansio
 
 ## Verified Hardware & Build Metrics (`AXIOM-0-27B v130`)
 
-All figures below are **measured on NVIDIA B200 / Modal** under a strict `< $30` end-to-end budget, with logical bits, physical disk footprint, trained parameters, and runtime VRAM reported separately:
+All figures below are **measured on NVIDIA B200**, with logical bits, physical disk footprint, trained parameters, and runtime VRAM reported separately:
 
 | Component | Metric | Verified Measurement |
 | :--- | :--- | :--- |
@@ -100,32 +100,32 @@ babelea what-if ./AXIOM-0-27B/memory_babelea/my_project.bpack "mount_shard_ring"
 
 ---
 
-## Reproducing the `< $30` Modal Pipeline
+## Reproducing the End-to-End Pipeline
 
-All five stages are fully reproducible on Modal (`gpu="B200+"`, CUDA 13.1):
+All five stages can be reproduced on Modal (`gpu="B200+"`, CUDA 13.1):
 
 ```bash
 modal setup
 modal secret create huggingface-secret HF_TOKEN=hf_your_write_token
 
-# Step 0: Compatibility & VRAM Gate (~$0.90)
+# Step 0: Compatibility & VRAM Gate
 modal run scripts/modal_pipeline.py --step gate
 
-# Step 1: 32-vCPU Corpus Sharding (4.0B tokens) + Babelea .bpack Build (~$1.90, 0 GPU)
+# Step 1: 32-vCPU Corpus Sharding (4.0B tokens) + Babelea .bpack Build (CPU-only)
 modal run scripts/modal_pipeline.py --step prep --target-tokens 4000000000
 
-# Step 2: 137.44B Logical-Bit 0-BP Base Memory (.axm) (~$0.20, 88s on B200 + 0-GPU HF Sync)
+# Step 2: 137.44B Logical-Bit 0-BP Base Memory (.axm) (88s on B200 + CPU HF Sync)
 modal run scripts/modal_pipeline.py --step base_mem
 
-# Step 3: Multi-Task Batched (batch=32) 4-Pillar GRPO-RLVR (hard budget cap $19.00)
-modal run scripts/modal_pipeline.py --step rlvr --max-gpu-usd 19.0 --max-opt-steps 80 --max-new-tokens 1536 --ckpt-every 5
+# Step 3: Multi-Task Batched (batch=32) 4-Pillar GRPO-RLVR
+modal run scripts/modal_pipeline.py --step rlvr --max-opt-steps 80 --max-new-tokens 1536 --ckpt-every 5
 
-# Step 4: 0-GPU Packaging & Hugging Face Public Release (~$0.05)
+# Step 4: CPU Packaging & Hugging Face Release
 modal run scripts/modal_pipeline.py --step eval_publish
 modal run scripts/modal_pipeline.py --step sync_runtime
 
 # Step 5 (Optional): Two-Lane Paired BF16 Benchmark + B&W Chart
-modal run scripts/run_2lane_bench.py --mode quick --max-gpu-usd 4.50
+modal run scripts/run_2lane_bench.py --mode quick
 python scripts/plot_bench_bw.py work/prod_v130/eval_results/axiom0_2lane_bench_v130.json
 ```
 
@@ -143,7 +143,7 @@ AXIOM-0/
 │   └── kernels/
 │       └── axiom0_kernels_9g.cu    # Self-contained zero-#include NVRTC 9-Gram 1-Bit SDM CUDA kernels
 ├── scripts/
-│   ├── modal_pipeline.py           # End-to-end <$30 Modal B200+ build & publish pipeline
+│   ├── modal_pipeline.py           # End-to-end Modal B200+ build & publish pipeline
 │   ├── run_2lane_bench.py          # Paired BF16 2-lane benchmark runner (Base vs Lane A vs Lane B)
 │   └── plot_bench_bw.py            # Swiss-Editorial pure B&W comparison chart generator
 ├── docs/

@@ -1,18 +1,19 @@
-"""AXIOM-0-27B (v130) — Production Modal $30 (gpu="B200+") End-to-End Pipeline.
+"""AXIOM-0-27B (v130) — Production Modal (gpu="B200+") End-to-End Pipeline.
 
-Three-Tier Hybrid Architecture (Apache 2.0 + MIT, Offline-Capable, RTX 4090 / L4 Single-GPU Ready):
-  Tier 1: sabicap/sabi-noema-1.5 (27B Qwen3_5ForConditionalGeneration + LoopRes R=2 FP32 routers preserved!)
-          + Stabilized 4-Pillar GRPO-RLVR FastLoRA (lr=1.2e-5, beta_kl=0.06, G=8, grad_accum=8)
-  Tier 2: 137.4B Logical Bits 0-BP 9-Gram 1-Bit SDM (`memory_base/tier{0..3}_*.axm`, 16.0 GiB SSD, 0.0 MB VRAM)
-          built from 200B ultra-high-purity EN + Python/Rust/Code + Math + JA tokens
-  Tier 3: Babelea `.bpack` (Rust, 0 embedding weights, <1 ms, 0.0 MB VRAM) compiled from EN/JA Wikipedia + Code + 2026 facts
+Three-Tier Hybrid Architecture (Apache 2.0 + MIT, Offline-Capable, Single-GPU Ready):
+  Tier 1: sabicap/sabi-noema-1.5 (27B Qwen3_5ForConditionalGeneration + LoopRes R=2 FP32 routers preserved)
+          + Stabilized 4-Pillar GRPO-RLVR FastLoRA (lr=1.5e-5, beta_kl=0.06, batch=32)
+  Tier 2: 137.44B Logical Bits 0-BP 9-Gram 1-Bit SDM (`memory_base/tier{0..3}_*.axm`, 16.0 GiB SSD, 0.0 MB VRAM)
+          built from 4.00B curated EN + Code + Math + JA tokens
+  Tier 3: Babelea `.bpack` (Rust, 0 embedding weights, <1 ms, 0.0 MB VRAM) compiled from EN/JA Wikipedia + Code + Math
 
-Usage (execute step-by-step from your local terminal after `modal setup` and creating `huggingface-secret`):
-  1) modal run work/prod_v130/axiom0_modal_v130.py --step gate          # ~$0.25 (~2 min): Verify sabi-noema-1.5 BF16 + LoRA backward
-  2) modal run work/prod_v130/axiom0_modal_v130.py --step prep          # ~$2.50 (~25 min, CPU): 200B tok shards + Babelea .bpack
-  3) modal run work/prod_v130/axiom0_modal_v130.py --step base_mem      # ~$2.00 (~15 min, B200+): 137.4B logical bits .axm (VRAM 0MB)
-  4) modal run work/prod_v130/axiom0_modal_v130.py --step rlvr          # ~$23.50 (~3.1h, B200+): 4-pillar GRPO-RLVR ($27.50 hard cap!)
-  5) modal run work/prod_v130/axiom0_modal_v130.py --step eval_publish --hf-repo "<user>/AXIOM-0-27B"
+Usage (execute step-by-step after `modal setup` and creating `huggingface-secret`):
+  1) modal run scripts/modal_pipeline.py --step gate
+  2) modal run scripts/modal_pipeline.py --step prep --target-tokens 4000000000
+  3) modal run scripts/modal_pipeline.py --step base_mem
+  4) modal run scripts/modal_pipeline.py --step rlvr --max-opt-steps 80 --max-new-tokens 1536 --ckpt-every 5
+  5) modal run scripts/modal_pipeline.py --step eval_publish
+  6) modal run scripts/modal_pipeline.py --step sync_runtime
 """
 from __future__ import annotations
 
@@ -70,7 +71,7 @@ TIER_FILES = ("tier0_3g.axm", "tier1_5g.axm", "tier2_7g.axm", "tier3_9g.axm")
 # 1. Hard Budget Guard & Language-Only FastLoRA (Preserves VLM Vision & LoopRes!)
 # =============================================================================
 class BudgetGuard:
-    """Enforces strict dollar cap on Modal GPU runs so $30 credit can NEVER be exceeded."""
+    """Enforces an optional spend ceiling on cloud GPU runs."""
 
     def __init__(self, max_usd: float, usd_per_sec: float = B200_USD_PER_SEC, spent_prior_usd: float = 0.0):
         self.max_usd = float(max_usd)
