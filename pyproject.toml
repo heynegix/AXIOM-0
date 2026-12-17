@@ -24,8 +24,8 @@ plot = ["matplotlib>=3.8"]
 dev = ["pytest>=8.0"]
 
 [project.urls]
-Homepage = "https://github.com/Negix/AXIOM-0"
-Repository = "https://github.com/Negix/AXIOM-0"
+Homepage = "https://github.com/heynegix/AXIOM-0"
+Repository = "https://github.com/heynegix/AXIOM-0"
 HuggingFace = "https://huggingface.co/Negix/AXIOM-0-27B"
 
 [tool.setuptools.packages.find]

@@ -62,7 +62,7 @@ All figures below are **measured on NVIDIA B200 / Modal** under a strict `< $30`
 
 ### 1. Install
 ```bash
-git clone https://github.com/Negix/AXIOM-0.git
+git clone https://github.com/heynegix/AXIOM-0.git
 cd AXIOM-0
 pip install -e .
 

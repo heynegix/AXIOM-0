@@ -24,7 +24,7 @@ library_name: transformers
 
 **Single-GPU, Fully Offline, Three-Tier Multimodal Intelligence (`27B Core + 137.44B Logical-Bit Zero-VRAM Memory + 0-Embedding Structured Memory`)**
 
-- **Architecture, CUDA Kernels & Training Pipeline (GitHub)**: [https://github.com/Negix/AXIOM-0](https://github.com/Negix/AXIOM-0)
+- **Architecture, CUDA Kernels & Training Pipeline (GitHub)**: [https://github.com/heynegix/AXIOM-0](https://github.com/heynegix/AXIOM-0)
 - **Model Weights & Memory Banks (Hugging Face)**: [https://huggingface.co/Negix/AXIOM-0-27B](https://huggingface.co/Negix/AXIOM-0-27B)
 
 `AXIOM-0-27B` physically decouples **reasoning** from **large-scale knowledge storage**. Instead of packing hundreds of billions of memorization parameters onto multi-GPU server clusters, `AXIOM-0-27B` pairs a high-efficiency 27B multimodal reasoning core with **two independent, SSD-`mmap` offline memory tiers that consume `0.0 MB` of GPU VRAM at inference time** — running comfortably on a **single 24 GB GPU (INT4 ~17–20 GB)** with zero internet access and zero external APIs.
