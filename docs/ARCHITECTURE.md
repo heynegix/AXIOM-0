@@ -14,7 +14,7 @@ Standard monolithic LLMs store both **procedural reasoning circuits** and **decl
 
 2. **Tier 2 (Subconscious 0-BP Memory — 9-Gram 1-Bit SDM `.axm`)**
    - Hash chain: 4 tiers over trailing 2, 4, 6, and 8 tokens (`3-gram`, `5-gram`, `7-gram`, `9-gram`) using deterministic bijective 32-bit mixing (`mix125`), supporting up to `2^24` (16.7M) vocabulary IDs packed as `(tok_id << 8) | count`.
-   - Capacity math (`v130` production):
+   - Capacity math (production configuration):
      - `4 Tiers × 2^21 groups × 16,384 bits/group = 2^37 = 137,438,953,472` (**`137.44B`**) logical bits.
      - Packed 1-bit disk footprint: `4.00 GiB × 4 = 16.00 GiB` (`tier0_3g.axm` .. `tier3_9g.axm`), staying cleanly under Hugging Face's `5 GB/file` threshold, plus `640 MiB` `hh_index.bin` and `32 MiB` `grp_cnt.u32` (`16.66 GiB` total).
      - Build memory: Abelian 16-bit×2 packed accumulator (`64.0 GiB` per tier) built tier-by-tier in B200 192 GB HBM (`84 GiB` peak including `14.90 GiB` prefetched tokens), yielding `88.3s` end-to-end build time (`1.0s` HH index at `4.0B tok/s`, `23.4s` across all 4 SDM tiers).
@@ -35,7 +35,7 @@ Standard monolithic LLMs store both **procedural reasoning circuits** and **decl
 
 ## 3. Four-Part Metric Accounting
 
-| Metric Category | Definition | `AXIOM-0-27B (v130)` |
+| Metric Category | Definition | `AXIOM-0-27B` |
 | :--- | :--- | :---: |
 | **Logical Bits** | Total 1-bit associative cells across Tier-2 tables | `137.44B` Base (+ `2.15B` Overlay) |
 | **Committed Disk Footprint** | Physical serialized bytes on SSD (`mmap`) | `16.66 GiB` (`.axm`) + `1.83 GiB` (`.bpack`) |

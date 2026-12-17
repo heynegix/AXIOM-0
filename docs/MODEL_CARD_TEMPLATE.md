@@ -20,7 +20,7 @@ tags:
 library_name: transformers
 ---
 
-# AXIOM-0-27B (v130)
+# AXIOM-0-27B
 
 **Single-GPU, Fully Offline, Three-Tier Multimodal Intelligence (`27B Core + 137.44B Logical-Bit Zero-VRAM Memory + 0-Embedding Structured Memory`)**
 

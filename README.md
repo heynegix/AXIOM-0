@@ -41,7 +41,7 @@ Response (Offline, low-hallucination, token-efficient, $0 GPU knowledge expansio
 
 ---
 
-## Verified Hardware & Build Metrics (`AXIOM-0-27B v130`)
+## Verified Hardware & Build Metrics (`AXIOM-0-27B`)
 
 All figures below are **measured on NVIDIA B200**, with logical bits, physical disk footprint, trained parameters, and runtime VRAM reported separately:
 
@@ -126,7 +126,7 @@ modal run scripts/modal_pipeline.py --step sync_runtime
 
 # Step 5 (Optional): Two-Lane Paired BF16 Benchmark + B&W Chart
 modal run scripts/run_2lane_bench.py --mode quick
-python scripts/plot_bench_bw.py work/prod_v130/eval_results/axiom0_2lane_bench_v130.json
+python scripts/plot_bench_bw.py eval_results/axiom0_2lane_bench.json
 ```
 
 ---
