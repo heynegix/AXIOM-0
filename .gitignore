@@ -1,0 +1,32 @@
+# Python / Cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+venv/
+
+# Secrets & Local Config (NEVER commit tokens!)
+.env
+.env.*
+*.pem
+*.key
+
+# Large Binary Weights, Memory Banks & Token Shards (Host on Hugging Face, NOT Git!)
+*.axm
+*.bpack
+*.bproof
+*.u32
+*.bin
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.parquet
+*.zip
+eval_results/
+checkpoints/
+.DS_Store
+Thumbs.db

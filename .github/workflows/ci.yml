@@ -1,0 +1,26 @@
+name: AXIOM-0 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+          pip install matplotlib pytest
+      - name: Compile-check all Python sources
+        run: |
+          python -m py_compile axiom0/*.py scripts/*.py tests/*.py
+      - name: Run AXIOM-0 offline verification suite
+        run: |
+          python tests/test_axiom0.py
