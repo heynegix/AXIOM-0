@@ -1,4 +1,5 @@
 """AXIOM-0: Single-GPU, Fully Offline Three-Tier Multimodal Intelligence."""
+from .chat import prepare_chat
 from .runtime import (
     Axiom0ThreeTierRuntime,
     Axiom0Tier2LogitsProcessor,
@@ -17,5 +18,6 @@ __all__ = [
     "EdgeMmapBankV130",
     "ctx_hashes_9g",
     "load_causal_or_vlm_model",
+    "prepare_chat",
     "score_1bit_row",
 ]

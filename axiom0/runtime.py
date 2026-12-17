@@ -1,10 +1,9 @@
-"""AXIOM-0-27B (v130) — Three-Tier Offline Hybrid Inference Runtime.
+"""AXIOM-0-27B — Three-Tier Offline Hybrid Inference Runtime.
 
 Combines all 3 zero-external-API layers in a single standalone module shipped under `runtime/axiom0_infer.py`:
-  Tier 1 (Reasoning Core): `sabicap/sabi-noema-1.5` (Qwen3_5ForConditionalGeneration, 27B + LoopRes R=2)
-         + GRPO-RLVR LoRA (supports local Transformers BF16/INT4 OR vLLM-LoopRes OpenAI endpoint!)
-  Tier 2 (Subconscious 0-BP Memory): 9-Gram 1-Bit SDM (`.axm`, 137.4B logical bits, 0.0 MB GPU VRAM via SSD-mmap)
-  Tier 3 (Structured Encyclopedic / Multi-Hop Memory): `Babelea` (`.bpack`, Rust, 0 embedding weights, <1 ms, 0.0 MB VRAM)
+  Tier 1 (Reasoning Core): local Transformers + GRPO-RLVR LoRA or a separately configured vLLM-LoopRes server
+  Tier 2 (local Transformers only): 9-Gram 1-Bit SDM (`.axm`, 137.4B logical bits, 0.0 MB GPU VRAM via SSD-mmap)
+  Tier 3 (Structured Encyclopedic / Multi-Hop Memory): `Babelea` (`.bpack`, Rust, 0 embedding weights, 0.0 MB VRAM)
          - `passthrough: true` (0 injected tokens) on unmatched queries
          - Unlabeled intrinsic world-state injection (<=384 tok budget) on matched encyclopedic/code queries
          - `memorize_repo(path)` updates BOTH `.axm` Overlay AND `babelea sync` in one call!
@@ -168,7 +167,7 @@ class EdgeMmapBankV130:
 
 
 class BabeleaBridge:
-    """Zero-Embedding (<1 ms, 0.0 MB VRAM) Tier-3 Structured Memory Bridge for `.bpack` Shards."""
+    """Zero-Embedding Tier-3 Structured Memory Bridge for `.bpack` Shards."""
 
     def __init__(self, bpack_dir: Path, budget_tokens: int = 320, binary: str = "babelea"):
         self.bpack_dir = Path(bpack_dir)
@@ -178,24 +177,33 @@ class BabeleaBridge:
         self.packs: List[Path] = sorted(self.bpack_dir.glob("*.bpack")) if self.bpack_dir.exists() else []
 
     def query(self, question: str, max_packs: int = 4) -> Tuple[str, Dict[str, Any]]:
-        """Queries mounted `.bpack` shards in <1ms; returns ('', passthrough=True) when unmatched."""
+        """Queries mounted `.bpack` shards; returns ('', passthrough=True) when unmatched."""
         if not self.available or not self.packs:
             return "", {"passthrough": True, "reason": "babelea_unavailable_or_empty", "elapsed_ms": 0.0}
         t0 = time.perf_counter()
         chunks: List[str] = []
         per_pack_budget = max(64, self.budget_tokens // max(1, min(len(self.packs), max_packs)))
+        # JSONL keeps flags, embedded newlines and large prompts out of argv.
+        request = json.dumps({"query": question}, ensure_ascii=False) + "\n"
         for pk in self.packs[:max_packs]:
             try:
                 proc = subprocess.run(
-                    [self.binary, "query-pack", str(pk), question, "--budget", str(per_pack_budget), "--show-pack"],
-                    capture_output=True, text=True, timeout=2.0, check=False,
+                    [self.binary, "pipe", str(pk), "--budget", str(per_pack_budget)],
+                    input=request, capture_output=True, encoding="utf-8", timeout=10.0, check=False,
                 )
-                if proc.returncode == 0:
-                    txt = proc.stdout.strip()
-                    if txt and "no matching" not in txt.lower() and "passthrough" not in txt.lower():
-                        chunks.append(txt)
-            except Exception:
+                if proc.returncode != 0:
+                    continue
+                record = json.loads(proc.stdout)
+            except (OSError, subprocess.TimeoutExpired, ValueError):
                 continue
+            if not isinstance(record, dict) or record.get("passthrough") is not False:
+                continue
+            # Babelea 0.4.0 emits categorical confidence and may pack weak hits.
+            if record.get("confidence") not in ("grounded", "partial"):
+                continue
+            hits, text = record.get("hits"), record.get("pack")
+            if type(hits) is int and hits > 0 and isinstance(text, str) and text.strip():
+                chunks.append(text.strip())
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if not chunks:
             return "", {"passthrough": True, "shards_queried": len(self.packs[:max_packs]), "elapsed_ms": round(elapsed_ms, 2)}
@@ -205,7 +213,7 @@ class BabeleaBridge:
     def sync_project(self, src_dir: str, out_name: str = "user_repo.bpack") -> Dict[str, Any]:
         """Synchronizes a local code/docs folder into a `.bpack` shard via `babelea sync`."""
         if not self.available:
-            return {"ok": False, "reason": "babelea binary not installed (run: cargo install babelea)"}
+            return {"ok": False, "reason": "babelea binary not installed (see README for installation)"}
         self.bpack_dir.mkdir(parents=True, exist_ok=True)
         out_p = self.bpack_dir / out_name
         t0 = time.perf_counter()
@@ -220,7 +228,7 @@ class BabeleaBridge:
         """Babelea v0.4.0 Σ: Deterministic counterfactual impact & MUC tracing (~0.11ms, 0 GPU)."""
         if not self.available:
             return {"ok": False, "reason": "babelea v0.4.0+ not installed"}
-        proc = subprocess.run([self.binary, "what-if", str(pack_path), str(target_symbol_or_fact)], capture_output=True, text=True, timeout=5.0, check=False)
+        proc = subprocess.run([self.binary, "what-if", str(pack_path), "--change", str(target_symbol_or_fact)], capture_output=True, text=True, timeout=5.0, check=False)
         return {"ok": proc.returncode == 0, "stdout": proc.stdout.strip(), "stderr": proc.stderr[:300]}
 
     def diff_packs(self, pack_a: str, pack_b: str) -> Dict[str, Any]:
@@ -230,19 +238,19 @@ class BabeleaBridge:
         proc = subprocess.run([self.binary, "diff", str(pack_a), str(pack_b)], capture_output=True, text=True, timeout=5.0, check=False)
         return {"ok": proc.returncode == 0, "stdout": proc.stdout.strip(), "stderr": proc.stderr[:300]}
 
-    def verify_proof(self, proof_path: str) -> Dict[str, Any]:
+    def verify_proof(self, proof_path: str, bsrc_path: str) -> Dict[str, Any]:
         """Babelea v0.4.0 Σ: Offline Ed25519 / Merkle `.bproof` tamper verification (~3.6us)."""
         if not self.available:
             return {"ok": False, "reason": "babelea v0.4.0+ not installed"}
-        proc = subprocess.run([self.binary, "verify-proof", str(proof_path)], capture_output=True, text=True, timeout=5.0, check=False)
+        proc = subprocess.run([self.binary, "verify-proof", str(proof_path), "--bsrc", str(bsrc_path)], capture_output=True, text=True, timeout=5.0, check=False)
         return {"ok": proc.returncode == 0, "stdout": proc.stdout.strip(), "stderr": proc.stderr[:300]}
 
-    def ingest_verified(self, payload_text: str, trust_tier: str = "L2Verified") -> Dict[str, Any]:
+    def ingest_verified(self, payload_text: str, trust_tier: str = "L2Verified", *, pack_path: str) -> Dict[str, Any]:
         """Babelea v0.4.0 Σ: Direct Biba-verified ingest (`--trust-tier L2Verified` bypasses L0 quarantine for trusted local repos)."""
         if not self.available:
             return {"ok": False, "reason": "babelea v0.4.0+ not installed"}
         proc = subprocess.run(
-            [self.binary, "hook", "ingest", "--trust-tier", trust_tier],
+            [self.binary, "hook", "ingest", str(pack_path), "--trust-tier", trust_tier],
             input=payload_text, capture_output=True, text=True, timeout=5.0, check=False,
         )
         return {"ok": proc.returncode == 0, "stdout": proc.stdout.strip(), "stderr": proc.stderr[:300]}
@@ -386,7 +394,7 @@ class Axiom0ThreeTierRuntime:
 
         # Tier 2: Zero-VRAM SSD-mmap 9-Gram Base Memory (137.44B logical bits, 16.66 GiB SSD)
         self.base_bank: Optional[EdgeMmapBankV130] = None
-        if (self.repo_dir / "memory_base" / "tier0_3g.axm").exists():
+        if vllm_base_url is None and (self.repo_dir / "memory_base" / "tier0_3g.axm").exists():
             self.base_bank = EdgeMmapBankV130(self.repo_dir / "memory_base", self.manifest["memory_base"])
         self.tier2_processor = Axiom0Tier2LogitsProcessor(
             self.base_bank, w_base=self.w_base, w_exact=self.w_exact, strict_backoff=True

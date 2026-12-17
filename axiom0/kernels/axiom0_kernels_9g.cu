@@ -107,7 +107,19 @@ extern "C" __global__ void sdm_add_tier125(
             if ((kw & 15u) == 0u && kw > 0u) bits_cur = mix125(seed_y ^ (kw * 0x9e3779b9u));
             int32_t d0 = ((bits_cur >> ((kw & 15u) * 2u)) & 1u) ? 1 : -1;
             int32_t d1 = ((bits_cur >> ((kw & 15u) * 2u + 1u)) & 1u) ? 1 : -1;
-            atomicAdd(base_ptr + ((blk_off + kw) & w_mask), (uint32_t)((d1 << 16) + d0));
+            // Two independent unsigned lanes biased by 0x8000. A packed
+            // atomicAdd can carry/borrow across lanes at the endpoints.
+            uint32_t* addr = base_ptr + ((blk_off + kw) & w_mask);
+            uint32_t old = atomicAdd(addr, 0u);
+            for (;;) {
+                int lo = (int)(old & 0xffffu) + d0;
+                int hi = (int)(old >> 16) + d1;
+                uint32_t a = lo < 0 ? 0u : (lo > 65535 ? 65535u : (uint32_t)lo);
+                uint32_t b = hi < 0 ? 0u : (hi > 65535 ? 65535u : (uint32_t)hi);
+                uint32_t prior = atomicCAS(addr, old, (b << 16) | a);
+                if (prior == old) break;
+                old = prior;
+            }
         }
     }
 }
@@ -232,27 +244,37 @@ extern "C" __global__ void ctx_hh_update125(
                 }
             }
             if (chosen < 0LL) continue;
-            atomicAdd(hh_tot + chosen, 1u);
+            // Builder only. Reserve the total while updating the entire row.
+            // Never persist the sentinel or query a bank under construction.
+            uint32_t* total = hh_tot + chosen;
             uint32_t* row = hh_slots + chosen * (int64_t)M_ctx;
-            uint32_t min_cnt = 0xffffffffu, min_pos = 0u;
-            bool done = false;
-            for (uint32_t k = 0u; k < M_ctx; ++k) {
-                uint32_t val = row[k];
-                if (val == 0u) {
-                    uint32_t old = atomicCAS(row + k, 0u, (cur << 8) | 1u);
-                    if (old == 0u) { done = true; break; }
-                    val = old;
+            bool pending = true;
+            while (pending) {
+                uint32_t n = atomicAdd(total, 0u);
+                if (n != 0xffffffffu && atomicCAS(total, n, 0xffffffffu) == n) {
+                    __threadfence();
+                    uint32_t min_cnt = 256u, min_pos = 0u;
+                    bool found = false;
+                    for (uint32_t k = 0u; k < M_ctx; ++k) {
+                        uint32_t val = atomicAdd(row + k, 0u);
+                        uint32_t c = val & 0xffu;
+                        if (n >= 250u) {
+                            c >>= 1;
+                            val = c ? ((val & 0xffffff00u) | c) : 0u;
+                            atomicExch(row + k, val);
+                        }
+                        if (c && (val >> 8) == cur) {
+                            atomicExch(row + k, val + 1u);
+                            found = true;
+                        }
+                        if (c < min_cnt) { min_cnt = c; min_pos = k; }
+                    }
+                    if (!found && min_cnt <= 1u)
+                        atomicExch(row + min_pos, (cur << 8) | 1u);
+                    __threadfence();
+                    atomicExch(total, (n >= 250u ? n >> 1 : n) + 1u);
+                    pending = false;
                 }
-                if ((val >> 8) == cur) {
-                    if ((val & 0xffu) < 250u) atomicAdd(row + k, 1u);
-                    done = true; break;
-                }
-                uint32_t c = val & 0xffu;
-                if (c < min_cnt) { min_cnt = c; min_pos = k; }
-            }
-            if (!done && min_cnt <= 1u) {
-                uint32_t old = row[min_pos];
-                if ((old & 0xffu) <= 1u) atomicCAS(row + min_pos, old, (cur << 8) | 1u);
             }
         }
     }
@@ -400,7 +422,7 @@ extern "C" __global__ void uhd_batch_prior_sdm125(
         }
         if (sdm_sum > max_sdm) max_sdm = sdm_sum;
         float tot_b = loc_bst[j] + sdm_sum;
-        float ex_b = (loc_hi[j] > 0.0f && sdm_hi > 0.15f) ? (loc_hi[j] * (0.65 + sdm_hi)) : 0.0f;
+        float ex_b = (loc_hi[j] > 0.0f && sdm_hi > 0.15f) ? (loc_hi[j] * (0.65f + sdm_hi)) : 0.0f;
         ids_p[j] = loc_ids[j];
         bst_p[j] = (tot_b > 16.0f) ? 16.0f : tot_b;
         ext_p[j] = (ex_b  > 18.0f) ? 18.0f : ex_b;
